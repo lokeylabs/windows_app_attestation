@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="240" viewBox="0 0 1080 240" role="img" aria-labelledby="title desc">
+<title id="title">Windows attestation exchange</title>
+<desc id="desc">The verifier issues a fresh challenge, the Windows app collects a signed enclave report, and the verifier validates and consumes the challenge before issuing a credential.</desc>
+<defs>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#071625"/><stop offset="1" stop-color="#102839"/></linearGradient>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#70d7ea"/></marker>
+</defs>
+<rect width="1080" height="240" rx="22" fill="url(#bg)"/>
+<g fill="#102536" stroke="#315468" stroke-width="1.5">
+  <rect x="28" y="57" width="308" height="126" rx="14"/>
+  <rect x="386" y="57" width="308" height="126" rx="14"/>
+  <rect x="744" y="57" width="308" height="126" rx="14"/>
+</g>
+<g stroke="#70d7ea" stroke-width="2" marker-end="url(#arrow)"><path d="M345 120h30"/><path d="M703 120h30"/></g>
+<g font-family="system-ui, Segoe UI, sans-serif">
+  <g fill="#82dce9" font-size="13" font-weight="700" letter-spacing="2">
+    <text x="52" y="91">VERIFIER</text><text x="410" y="91">WINDOWS APP</text><text x="768" y="91">VERIFIER</text>
+  </g>
+  <g fill="#f2f8fb" font-size="23" font-weight="700">
+    <text x="52" y="125">Issue a challenge</text><text x="410" y="125">Collect evidence</text><text x="768" y="125">Verify and consume</text>
+  </g>
+  <g fill="#bacddb" font-size="16">
+    <text x="52" y="153">Fresh, short-lived server nonce</text><text x="410" y="153">Signed enclave report</text><text x="768" y="153">Issue a credential only on success</text>
+  </g>
+</g>
+</svg>
