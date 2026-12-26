@@ -25,8 +25,18 @@ Function ResolveExport(HMODULE module, const char* name) {
   return function;
 }
 
+// The API set that exports every enclave host function. kernel32.dll exports
+// only some of them (LoadEnclaveImageW and CallEnclave are missing). Null when
+// this Windows version does not have it. Loaded once and kept for the process.
+inline HMODULE EnclaveModule() {
+  static const HMODULE module =
+      LoadLibraryExW(L"api-ms-win-core-enclave-l1-1-1.dll", nullptr,
+                     LOAD_LIBRARY_SEARCH_SYSTEM32);
+  return module;
+}
+
 struct EnclaveApi {
-  HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+  HMODULE module = EnclaveModule();
   decltype(&::IsEnclaveTypeSupported) IsSupported =
       Find<decltype(IsSupported)>("IsEnclaveTypeSupported");
   decltype(&::CreateEnclave) Create = Find<decltype(Create)>("CreateEnclave");
@@ -39,17 +49,23 @@ struct EnclaveApi {
       Find<decltype(Terminate)>("TerminateEnclave");
   decltype(&::DeleteEnclave) Delete = Find<decltype(Delete)>("DeleteEnclave");
 
-  // Whether Windows exports the enclave APIs and reports VBS enclave support.
-  // This does not check for a TPM or that a signed enclave image can load.
-  bool SupportsVbs() const {
+  // Whether Windows exports every enclave function this plugin calls.
+  bool HasExports() const {
     return IsSupported && Create && Load && Initialize && Call && Terminate &&
-           Delete && IsSupported(ENCLAVE_TYPE_VBS);
+           Delete;
+  }
+
+  // Whether Windows exports the enclave APIs and reports VBS enclave support.
+  // This does not check for a TPM, for memory integrity (HVCI), or that a
+  // signed enclave image can load.
+  bool SupportsVbs() const {
+    return HasExports() && IsSupported(ENCLAVE_TYPE_VBS);
   }
 
  private:
   template <typename Function>
   Function Find(const char* name) const {
-    return ResolveExport<Function>(kernel, name);
+    return ResolveExport<Function>(module, name);
   }
 };
 

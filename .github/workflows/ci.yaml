@@ -40,8 +40,9 @@ jobs:
         working-directory: example
         run: flutter test
 
-  # Compiles the plugin's C++ through the example app. This does not build or
-  # sign the sample enclave, and it does not collect a real report.
+  # Checks the enclave lookups against the real Windows exports, then compiles
+  # the plugin's C++ through the example app. This does not build or sign the
+  # sample enclave, and it does not collect a real report.
   windows-build:
     name: Windows build
     runs-on: windows-latest
@@ -53,6 +54,13 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
+      - name: Check the enclave functions resolve
+        run: |
+          cmake -S test/native -B build/native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/native --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
       - name: Build the example with the plugin
         working-directory: example
         run: flutter build windows --release
