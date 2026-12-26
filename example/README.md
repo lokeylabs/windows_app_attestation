@@ -21,7 +21,8 @@ Every value starts as an obvious **fake placeholder**:
 | `APP_CHECK_ENV` | `dev` | `dev`, `staging`, or `production`. |
 | `APP_CHECK_PROVIDER` | (from environment) | Optional override: `debug` or `attestation`. |
 | `APP_CHECK_MONITORING` | `true` | `true` while your backend only monitors App Check; `false` once it enforces. |
-| `APP_CHECK_GATEWAY_PATH` | `/windows-app-check-gateway` | Attestation gateway path under `BACKEND_BASE_URL`. |
+| `APP_CHECK_CHALLENGE_PATH` | `/your-windows-verifier/challenge` | Path under `BACKEND_BASE_URL` where your verifier issues challenges (production). |
+| `APP_CHECK_VERIFY_PATH` | `/your-windows-verifier/verify` | Path under `BACKEND_BASE_URL` where your verifier checks reports (production). |
 | `PROTECTED_FUNCTION_PATH` | `/your-protected-function` | The protected function the example calls. |
 
 Pass real values with `--dart-define` so they never need to be written into
@@ -49,9 +50,11 @@ steps when you press **Run integration**:
 
 1. **Configure the provider.** `dev` and `staging` use
    `WindowsDebugProvider(debugToken: ...)`. `production` uses
-   `WindowsCustomProvider`, whose callback runs the plugin's TPM/Azure
-   attestation exchange (`WindowsAzureAppCheckClient` +
-   `WindowsAppAttestation.collectAzureProof`) against your public gateway.
+   `WindowsCustomProvider`, whose callback collects an enclave report
+   (`WindowsAppCheckClient` + `WindowsAppAttestation.collectReport`) and sends
+   it to your verifier. The package supplies neither the signed enclave nor
+   the verifier. The example does not use the Azure path, which is
+   [not implemented yet](../README.md#status-what-works-today).
    The provider is registered right after `Firebase.initializeApp` and before
    any Firebase Auth call.
 2. **Fetch an App Check token** with `FirebaseAppCheck.instance.getToken()`.
@@ -62,9 +65,10 @@ steps when you press **Run integration**:
    backend logs it. With monitoring off, the example does not send the
    request, because an enforcing backend would reject it.
 
-For production attestation, also pass
-`--dart-define=APP_CHECK_ENV=production` and
-`--dart-define=ENCLAVE_PATH=C:\path\to\your_signed_enclave.dll`.
+For production attestation, also pass `APP_CHECK_ENV=production`,
+`ENCLAVE_PATH`, `APP_CHECK_CHALLENGE_PATH`, and `APP_CHECK_VERIFY_PATH`. Your
+verifier must implement the
+[relying service contract](firebase_app_check.md#relying-service-contract).
 
 ## 3. Checks
 

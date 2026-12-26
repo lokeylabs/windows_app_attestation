@@ -39,6 +39,8 @@ struct EnclaveApi {
       Find<decltype(Terminate)>("TerminateEnclave");
   decltype(&::DeleteEnclave) Delete = Find<decltype(Delete)>("DeleteEnclave");
 
+  // Whether Windows exports the enclave APIs and reports VBS enclave support.
+  // This does not check for a TPM or that a signed enclave image can load.
   bool SupportsVbs() const {
     return IsSupported && Create && Load && Initialize && Call && Terminate &&
            Delete && IsSupported(ENCLAVE_TYPE_VBS);

@@ -10,7 +10,6 @@
 #include <variant>
 #include <vector>
 
-#include "host_possession_sign.h"
 #include "host_report.h"
 
 namespace {
@@ -33,49 +32,13 @@ class WindowsAppAttestationPlugin final : public flutter::Plugin {
   }
 
  private:
-  static void HandleSignPossession(
-      const flutter::MethodCall<EncodableValue>& call,
-      flutter::MethodResult<EncodableValue>& result) {
-    const auto* const arguments = call.arguments();
-    const auto* const fields = arguments ? std::get_if<EncodableMap>(arguments)
-                                         : nullptr;
-    if (!fields) {
-      result.Error("invalid_arguments", "Expected enclave path and message.");
-      return;
-    }
-    const auto path = fields->find(EncodableValue("enclavePath"));
-    const auto message = fields->find(EncodableValue("message"));
-    const auto* const enclave_path =
-        path == fields->end() ? nullptr : std::get_if<std::string>(&path->second);
-    const auto* const payload =
-        message == fields->end() ? nullptr
-                                 : std::get_if<std::string>(&message->second);
-    if (!enclave_path || !payload || payload->empty()) {
-      result.Error("invalid_arguments", "Expected enclave path and message.");
-      return;
-    }
-    try {
-      const auto native_path = std::filesystem::u8path(*enclave_path);
-      if (!native_path.is_absolute()) {
-        result.Error("invalid_arguments", "The enclave path must be absolute.");
-        return;
-      }
-      result.Success(EncodableValue(windows_app_attestation::SignAzurePossession(
-          native_path.wstring(), *payload)));
-    } catch (const std::exception& error) {
-      result.Error("signature_unavailable", error.what());
-    }
-  }
-
   void Handle(const flutter::MethodCall<EncodableValue>& call,
               flutter::MethodResult<EncodableValue>& result) {
     if (call.method_name() == "isSupported") {
+      // API presence only. This does not check for a TPM or load an enclave.
       result.Success(
           EncodableValue(windows_app_attestation::EnclaveApi{}.SupportsVbs()));
       return;
-    }
-    if (call.method_name() == "signAzurePossession") {
-      return HandleSignPossession(call, result);
     }
     if (call.method_name() != "collectReport") {
       result.NotImplemented();

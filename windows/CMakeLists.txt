@@ -4,7 +4,6 @@ project(windows_app_attestation LANGUAGES CXX)
 set(PLUGIN_NAME windows_app_attestation_plugin)
 add_library(${PLUGIN_NAME} SHARED
   windows_app_attestation_plugin.cpp
-  host_possession_sign.cpp
 )
 apply_standard_settings(${PLUGIN_NAME})
 target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_17)

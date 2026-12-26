@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -27,7 +28,7 @@ void main() {
       expect(providerFor(DemoEnvironment.staging), DemoProviderKind.debugToken);
       expect(
         providerFor(DemoEnvironment.production),
-        DemoProviderKind.azureAttestation,
+        DemoProviderKind.enclaveReport,
       );
     });
 
@@ -48,16 +49,25 @@ void main() {
         ]),
       );
       expect(
-        placeholderSettings(provider: DemoProviderKind.azureAttestation),
-        contains('ENCLAVE_PATH'),
+        placeholderSettings(provider: DemoProviderKind.enclaveReport),
+        containsAll(<String>[
+          'ENCLAVE_PATH',
+          'APP_CHECK_CHALLENGE_PATH',
+          'APP_CHECK_VERIFY_PATH',
+        ]),
       );
     });
 
-    test('builds gateway and function URLs under the backend base', () {
+    test('builds verifier and function URLs under the backend base', () {
       expect(
-        demoGatewayEndpoint.toString(),
+        demoChallengeEndpoint.toString(),
         'https://your-project.supabase.co/functions/v1/'
-        'windows-app-check-gateway',
+        'your-windows-verifier/challenge',
+      );
+      expect(
+        demoVerifyEndpoint.toString(),
+        'https://your-project.supabase.co/functions/v1/'
+        'your-windows-verifier/verify',
       );
       expect(
         demoProtectedFunctionEndpoint.toString(),
@@ -152,7 +162,7 @@ void main() {
       expect((registered! as WindowsDebugProvider).debugToken, demoDebugToken);
     });
 
-    test('production registers the custom attestation provider', () async {
+    test('production registers the custom enclave report provider', () async {
       WindowsAppCheckProvider? registered;
       final integration = AppCheckIntegration(
         httpClient: MockClient((_) async => http.Response('{}', 200)),
@@ -160,9 +170,55 @@ void main() {
         activateAppCheck: (provider) async => registered = provider,
       );
 
-      await integration.configureProvider(DemoProviderKind.azureAttestation);
+      await integration.configureProvider(DemoProviderKind.enclaveReport);
 
       expect(registered, isA<WindowsCustomProvider>());
+    });
+
+    test('production exchanges an enclave report for a token', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      const channel = MethodChannel('windows_app_attestation');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'collectReport');
+        return Uint8List.fromList([1, 2, 3]);
+      });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      final expiry = DateTime.now()
+          .add(const Duration(minutes: 5))
+          .millisecondsSinceEpoch;
+      final visited = <Uri>[];
+      WindowsAppCheckProvider? registered;
+      final integration = AppCheckIntegration(
+        httpClient: MockClient((request) async {
+          visited.add(request.url);
+          return http.Response(
+            jsonEncode(
+              request.url == demoChallengeEndpoint
+                  ? {
+                      'challengeId': 'challenge-id',
+                      'challenge': base64Encode(Uint8List(32)),
+                    }
+                  : {'token': 'fixture-token', 'expireTimeMillis': expiry},
+            ),
+            200,
+          );
+        }),
+        initializeFirebase: (_) async {},
+        activateAppCheck: (provider) async => registered = provider,
+      );
+
+      await integration.configureProvider(DemoProviderKind.enclaveReport);
+      final token = await (registered! as WindowsCustomProvider).fetchToken();
+
+      expect(token.token, 'fixture-token');
+      expect(token.expireTimeMillis, expiry);
+      expect(visited, [demoChallengeEndpoint, demoVerifyEndpoint]);
     });
 
     test('a failed token fetch is reported as no token', () async {

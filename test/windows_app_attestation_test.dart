@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:windows_app_attestation/app_check.dart';
 import 'package:windows_app_attestation/windows_app_attestation.dart';
 
 void main() {
@@ -66,4 +69,54 @@ void main() {
       );
     },
   );
+
+  group('collectAzureProof', () {
+    final gateway = Uri.https('gateway.example.test', '/attestation');
+    const challenge = WindowsAzureChallenge('challenge-id', 'nonce', 0);
+
+    test('fails as not implemented without network or native calls', () async {
+      final nativeCalls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        nativeCalls.add(call.method);
+        return null;
+      });
+      final requests = <Uri>[];
+
+      await http.runWithClient(
+        () => expectLater(
+          client.collectAzureProof(
+            gatewayEndpoint: gateway,
+            enclavePath: r'C:\demo\enclave.dll',
+            challenge: challenge,
+          ),
+          throwsA(
+            isA<WindowsAppCheckException>().having(
+              (error) => error.failure,
+              'failure',
+              WindowsAppCheckFailure.notImplemented,
+            ),
+          ),
+        ),
+        () => MockClient((request) async {
+          requests.add(request.url);
+          return http.Response('', 500);
+        }),
+      );
+
+      expect(requests, isEmpty);
+      expect(nativeCalls, isEmpty);
+    });
+
+    test('is unsupported on another platform', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await expectLater(
+        client.collectAzureProof(
+          gatewayEndpoint: gateway,
+          enclavePath: r'C:\demo\enclave.dll',
+          challenge: challenge,
+        ),
+        throwsUnsupportedError,
+      );
+    });
+  });
 }

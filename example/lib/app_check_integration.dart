@@ -2,7 +2,8 @@
 //
 //   1. Configure the provider before the first Firebase Auth call:
 //        dev / staging -> WindowsDebugProvider(debugToken: ...)
-//        production    -> WindowsCustomProvider backed by TPM/Azure attestation
+//        production    -> WindowsCustomProvider backed by an enclave report
+//                         and your own verifier
 //   2. Fetch an App Check token from FirebaseAppCheck.
 //   3. Attach it to a backend request as the `X-Firebase-AppCheck` header.
 //   4. Handle unsupported devices and failures. In monitoring mode the
@@ -79,8 +80,10 @@ final class AppCheckIntegration {
   static Future<String?> _defaultReadAppCheckToken() =>
       FirebaseAppCheck.instance.getToken();
 
-  /// Step 0. Whether this device can produce VBS enclave evidence.
-  Future<bool> isDeviceSupported() async {
+  /// Step 0. Whether Windows exposes the VBS enclave APIs.
+  ///
+  /// This does not prove that your signed enclave loads on this device.
+  Future<bool> hasEnclaveApis() async {
     try {
       return await _attestation.isSupported();
     } on Object {
@@ -108,24 +111,22 @@ final class AppCheckIntegration {
         // Dev and staging only. The debug token must be registered in the
         // Firebase console. Never ship it in production.
         provider = const WindowsDebugProvider(debugToken: demoDebugToken);
-      case DemoProviderKind.azureAttestation:
-        // Production. The gateway asks for a challenge, the plugin collects
-        // the TPM/Azure verdict and enclave possession proof, and the
-        // gateway verifies them and mints the App Check token.
-        final azureClient = WindowsAzureAppCheckClient(
+      case DemoProviderKind.enclaveReport:
+        // Production. Your verifier issues a challenge, the plugin collects a
+        // report from your signed enclave, and your verifier checks it and
+        // mints the App Check token. You supply the enclave and the verifier.
+        final reportClient = WindowsAppCheckClient(
           client: httpClient,
-          gatewayEndpoint: demoGatewayEndpoint,
-          extraHeaders: {'apikey': demoPublishableKey},
-          collectProof: (challenge) => _attestation.collectAzureProof(
-            gatewayEndpoint: demoGatewayEndpoint,
+          challengeEndpoint: demoChallengeEndpoint,
+          verifyEndpoint: demoVerifyEndpoint,
+          collectReport: (challenge) => _attestation.collectReport(
             enclavePath: demoEnclavePath,
             challenge: challenge,
-            extraHeaders: {'apikey': demoPublishableKey},
           ),
         );
         provider = WindowsCustomProvider(
           fetchToken: () async {
-            final result = await azureClient.fetchToken();
+            final result = await reportClient.fetchToken();
             return CustomAppCheckToken(
               token: result.token,
               expireTimeMillis: result.expireTimeMillis,
@@ -181,7 +182,7 @@ final class AppCheckIntegration {
     final kind = providerFor(environment);
     final providerLabel = kind == DemoProviderKind.debugToken
         ? 'debug token (WindowsDebugProvider)'
-        : 'TPM/Azure attestation (WindowsCustomProvider)';
+        : 'enclave report (WindowsCustomProvider)';
     log.add(
       DemoLogEntry(
         'Config',
@@ -203,14 +204,14 @@ final class AppCheckIntegration {
       return log;
     }
 
-    final supported = await isDeviceSupported();
+    final supported = await hasEnclaveApis();
     log.add(
       DemoLogEntry(
         'Device',
         supported
-            ? 'VBS enclave APIs available.'
+            ? 'VBS enclave APIs available. Enclave loading is not checked.'
             : 'VBS enclave APIs unavailable on this device.',
-        isProblem: !supported && kind == DemoProviderKind.azureAttestation,
+        isProblem: !supported && kind == DemoProviderKind.enclaveReport,
       ),
     );
 
