@@ -7,6 +7,7 @@
 - State at the top of the README that the Azure path cannot mint a token yet, and what does work: `collectReport` with `WindowsAppCheckClient`, using your own signed enclave image and verifier.
 - Switch the example's production provider from the Azure path to `collectReport`. `APP_CHECK_CHALLENGE_PATH` and `APP_CHECK_VERIFY_PATH` replace `APP_CHECK_GATEWAY_PATH`.
 - Remove the unused `crypto` dependency.
+- Add the GitHub Actions CI workflow: format, analyze, and test, plus a Windows build that compiles the plugin.
 
 ## 0.1.0-dev.4
 
