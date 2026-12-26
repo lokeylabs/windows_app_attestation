@@ -35,6 +35,10 @@ enum WindowsAppCheckFailure {
 
   /// The locally collected attestation evidence did not match the protocol.
   invalidLocalReport,
+
+  /// This package version does not implement the requested proof collection.
+  /// Retrying cannot succeed.
+  notImplemented,
 }
 
 /// An error during the pre-login exchange.
@@ -177,19 +181,29 @@ final class WindowsAzureChallenge {
   final int expiresAtMs;
 }
 
-/// Azure's verdict and the enclave key's possession proof for the challenge.
+/// Azure's verdict and a possession signature for the challenge.
+///
+/// This package cannot produce these values yet. The app's own
+/// [WindowsAzureProofCollector] must supply them.
 final class WindowsAzureProof {
-  /// Creates the values returned by the trusted native proof integration.
+  /// Creates the values returned by the app's native proof integration.
   const WindowsAzureProof({required this.verdict, required this.signature});
 
   /// The exact compact Azure Attestation JWT.
   final String verdict;
 
-  /// Base64URL signature from the confirmed enclave key, without padding.
+  /// Base64URL signature from the proof key, without padding.
+  ///
+  /// The gateway must check that the verdict attests this key. The client
+  /// checks the encoding and length only.
   final String signature;
 }
 
-/// Obtains a challenge-bound verdict and signs with the enclave's proof key.
+/// Obtains a challenge-bound verdict and signs with the proof key it attests.
+///
+/// The app supplies this collector. `WindowsAppAttestation.collectAzureProof`
+/// matches the signature but is not implemented and always throws
+/// [WindowsAppCheckFailure.notImplemented].
 typedef WindowsAzureProofCollector =
     Future<WindowsAzureProof> Function(WindowsAzureChallenge challenge);
 
@@ -198,6 +212,10 @@ typedef WindowsAzureProofCollector =
 /// The caller owns [http.Client] and must close it when it is no longer
 /// needed. The gateway owns service credentials. The collector owns native
 /// proof production and never sends a raw enclave report to this client.
+///
+/// This package does not include a working collector, so this client cannot
+/// mint a token without one supplied by the app. Use [WindowsAppCheckClient]
+/// for the raw-report flow that the package does implement.
 final class WindowsAzureAppCheckClient {
   /// Creates the client for the public single-endpoint gateway.
   ///
@@ -297,7 +315,12 @@ final class WindowsAzureAppCheckClient {
               );
     } on TimeoutException {
       throw const WindowsAppCheckException(WindowsAppCheckFailure.timeout);
-    } on Object {
+    } on Object catch (error) {
+      // Keep a permanent gap distinguishable from a failed collection.
+      if (error is WindowsAppCheckException &&
+          error.failure == WindowsAppCheckFailure.notImplemented) {
+        rethrow;
+      }
       throw const WindowsAppCheckException(
         WindowsAppCheckFailure.invalidLocalReport,
       );

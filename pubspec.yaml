@@ -1,6 +1,6 @@
 name: windows_app_attestation
 description: "Windows attestation for Flutter: challenge-bound VBS enclave reports for Firebase App Check, Supabase, or custom backends."
-version: 0.1.0-dev.4
+version: 0.1.0-dev.5
 homepage: https://github.com/lokeylabs/windows_app_attestation
 repository: https://github.com/lokeylabs/windows_app_attestation
 issue_tracker: https://github.com/lokeylabs/windows_app_attestation/issues
@@ -21,7 +21,6 @@ environment:
   flutter: '>=3.44.0'
 
 dependencies:
-  crypto: ^3.0.7
   flutter:
     sdk: flutter
   http: ^1.6.0

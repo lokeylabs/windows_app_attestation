@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'windows_app_check_client.dart';
-import 'windows_azure_proof_pipeline.dart';
 
 /// Collects a VBS enclave report. The caller's backend verifies the report.
 final class WindowsAppAttestation {
@@ -11,7 +10,12 @@ final class WindowsAppAttestation {
 
   static const _channel = MethodChannel('windows_app_attestation');
 
-  /// Whether this Windows device has the required VBS enclave APIs available.
+  /// Whether Windows exposes the VBS enclave APIs that [collectReport] calls.
+  ///
+  /// This checks API availability only. It does not check for a usable TPM,
+  /// that a signed enclave image exists or loads, or that a verifier would
+  /// accept its report. A device that returns true can still fail in
+  /// [collectReport]. Returns false on every platform other than Windows.
   Future<bool> isSupported() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return false;
     return await _channel.invokeMethod<bool>('isSupported') ?? false;
@@ -56,8 +60,17 @@ final class WindowsAppAttestation {
     return report;
   }
 
-  /// Collects an Azure verdict and enclave possession proof for a gateway
-  /// challenge. Requires TPM 2.0, VBS, and a signed release enclave.
+  /// Not implemented. On Windows this always throws a
+  /// `WindowsAppCheckException` with `WindowsAppCheckFailure.notImplemented`,
+  /// without contacting [gatewayEndpoint] or calling native code.
+  ///
+  /// An Azure verdict needs a native exchange that collects TPM and enclave
+  /// evidence, and a possession signature needs a key that lives in the
+  /// enclave. This package has neither yet. Use [collectReport] with
+  /// `WindowsAppCheckClient`, or pass your own collector to
+  /// `WindowsAzureAppCheckClient`.
+  ///
+  /// Throws an [UnsupportedError] on every platform other than Windows.
   Future<WindowsAzureProof> collectAzureProof({
     required Uri gatewayEndpoint,
     required String enclavePath,
@@ -67,9 +80,6 @@ final class WindowsAppAttestation {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
       throw UnsupportedError('Azure proof collection requires Windows.');
     }
-    return WindowsAzureProofPipeline(
-      gatewayEndpoint: gatewayEndpoint,
-      extraHeaders: extraHeaders,
-    ).collect(enclavePath: enclavePath, challenge: challenge);
+    throw const WindowsAppCheckException(WindowsAppCheckFailure.notImplemented);
   }
 }

@@ -103,6 +103,35 @@ void main() {
   });
 
   test(
+    'reports an unimplemented collector and sends no token action',
+    () async {
+      final actions = <Object?>[];
+      final client = WindowsAzureAppCheckClient(
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          actions.add(body['action']);
+          return reply(challenge);
+        }),
+        gatewayEndpoint: endpoint,
+        collectProof: (_) async => throw const WindowsAppCheckException(
+          WindowsAppCheckFailure.notImplemented,
+        ),
+      );
+      await expectLater(
+        client.fetchToken(),
+        throwsA(
+          isA<WindowsAppCheckException>().having(
+            (error) => error.failure,
+            'failure',
+            WindowsAppCheckFailure.notImplemented,
+          ),
+        ),
+      );
+      expect(actions, ['challenge']);
+    },
+  );
+
+  test(
     'never collects a proof for an invalid or stale issued challenge',
     () async {
       for (final invalid in [

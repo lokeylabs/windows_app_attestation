@@ -4,7 +4,18 @@
 
 Source, issues, and contributions: [github.com/lokeylabs/windows_app_attestation](https://github.com/lokeylabs/windows_app_attestation)
 
-[Quick start](#quick-start) · [Example app](#example-app) · [Configuration](#configuration) · [Firebase App Check](#firebase-app-check) · [Security model](#security-model) · [Contributing](CONTRIBUTING.md)
+[Status](#status-what-works-today) · [Quick start](#quick-start) · [Example app](#example-app) · [Configuration](#configuration) · [Firebase App Check](#firebase-app-check) · [Security model](#security-model) · [Contributing](CONTRIBUTING.md)
+
+## Status: what works today
+
+> **The Azure path cannot mint a token yet.** `WindowsAppAttestation.collectAzureProof` is not implemented. On Windows it always throws a `WindowsAppCheckException` with `WindowsAppCheckFailure.notImplemented`. Do not register it as your production provider.
+
+| Path | Status |
+| --- | --- |
+| `collectReport` with `WindowsAppCheckClient` | Implemented. **You supply** a signed enclave image and a verifier that checks its reports and issues tokens. |
+| `collectAzureProof` | Not implemented. Fails at once, without network or native calls. |
+| `WindowsAzureAppCheckClient` | The HTTP exchange works, but the package has no collector for it. It is usable only with your own Azure proof collector and gateway. |
+| `isSupported` | Checks that the Windows VBS enclave APIs exist. It does not check for a usable TPM or that your signed enclave loads. |
 
 ## Requirements
 
@@ -20,7 +31,7 @@ This is a prerelease. The example checks for the Windows APIs. A signed device r
 ## Quick start
 
 ```shell
-flutter pub add windows_app_attestation:0.1.0-dev.4
+flutter pub add windows_app_attestation:0.1.0-dev.5
 ```
 
 ### 1. Put your configuration in one place, with fake defaults
@@ -62,9 +73,9 @@ flutter run -d windows \
 
 While any placeholder is still in place, the example runs in placeholder mode: it shows the steps and makes no network calls.
 
-### 2. Choose the provider: debug token for dev/staging, attestation for production
+### 2. Choose the provider: debug token for dev/staging, enclave report for production
 
-`APP_CHECK_ENV=dev` or `staging` registers Firebase's `WindowsDebugProvider` with your registered debug token. `APP_CHECK_ENV=production` registers a `WindowsCustomProvider` whose callback runs this plugin's TPM/Azure attestation exchange. Register the provider right after `Firebase.initializeApp` and before the first Firebase Auth call.
+`APP_CHECK_ENV=dev` or `staging` registers Firebase's `WindowsDebugProvider` with your registered debug token. `APP_CHECK_ENV=production` registers a `WindowsCustomProvider` whose callback collects an enclave report and sends it to your verifier. Production needs two things this package does not provide: a signed enclave image and a verifier that checks its reports. Register the provider right after `Firebase.initializeApp` and before the first Firebase Auth call.
 
 ```dart
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -73,22 +84,21 @@ import 'package:windows_app_attestation/app_check.dart';
 import 'package:windows_app_attestation/windows_app_attestation.dart';
 
 final transport = http.Client(); // Keep open for the app lifetime.
-final gateway = Uri.parse('$demoBackendBaseUrl/windows-app-check-gateway');
 
 final WindowsAppCheckProvider windowsProvider;
 if (demoEnvironment == DemoEnvironment.production) {
-  final azureClient = WindowsAzureAppCheckClient(
+  final reportClient = WindowsAppCheckClient(
     client: transport,
-    gatewayEndpoint: gateway,
-    collectProof: (challenge) => const WindowsAppAttestation().collectAzureProof(
-      gatewayEndpoint: gateway,
-      enclavePath: demoEnclavePath,
+    challengeEndpoint: demoChallengeEndpoint, // Your verifier.
+    verifyEndpoint: demoVerifyEndpoint, // Your verifier.
+    collectReport: (challenge) => const WindowsAppAttestation().collectReport(
+      enclavePath: demoEnclavePath, // Your signed enclave.
       challenge: challenge,
     ),
   );
   windowsProvider = WindowsCustomProvider(
     fetchToken: () async {
-      final result = await azureClient.fetchToken();
+      final result = await reportClient.fetchToken();
       return CustomAppCheckToken(
         token: result.token,
         expireTimeMillis: result.expireTimeMillis,
@@ -101,6 +111,8 @@ if (demoEnvironment == DemoEnvironment.production) {
 
 await FirebaseAppCheck.instance.activate(providerWindows: windowsProvider);
 ```
+
+See [Firebase App Check](#firebase-app-check) for the two endpoints your verifier exposes.
 
 ### 3. Fetch the App Check token and send it to your backend
 
@@ -151,7 +163,7 @@ Future<Uint8List?> collectWindowsEvidence({
 }
 ```
 
-Send the report to the same verifier that issued the challenge. An API capability result only tells you whether the Windows enclave APIs are available.
+Send the report to the same verifier that issued the challenge. `isSupported()` only tells you that the Windows enclave APIs are available. It does not check for a TPM or load your enclave, so handle errors from `collectReport` even when it returns true.
 
 ### Attestation exchange
 
@@ -183,11 +195,11 @@ The optional HTTP adapters in `package:windows_app_attestation/app_check.dart` a
 | `enclavePath`, `challenge` | Required by `collectReport`. Use an absolute signed DLL path and 32 server-generated bytes. |
 | `client` | Required by either HTTP adapter. The caller closes it. |
 | `challengeEndpoint`, `verifyEndpoint` | Required by `WindowsAppCheckClient`. Use HTTPS endpoints on one origin. |
-| `collectReport`, `collectProof` | Supply the collector for your selected adapter. |
+| `collectReport`, `collectProof` | Supply the collector for your selected adapter. The package implements `collectReport` only. |
 | `gatewayEndpoint` | Required by `WindowsAzureAppCheckClient`. Use your own public HTTPS relying gateway. |
 | `requestTimeout` | 15 seconds per HTTP request in both adapters. |
 | `reportTimeout` | 30 seconds for raw report collection. |
-| `proofTimeout` | 30 seconds for Azure proof collection. |
+| `proofTimeout` | 30 seconds for your own Azure proof collector. |
 | `exchangeTimeout` | Azure adapter only. Defaults to two request timeouts plus the proof timeout. |
 
 Timeouts bound how long the caller waits. A collector that finishes late cannot complete the expired exchange. The clients wait for that collector to settle before starting another one.

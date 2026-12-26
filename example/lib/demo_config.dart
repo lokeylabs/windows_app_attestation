@@ -33,7 +33,7 @@ enum DemoEnvironment {
   /// Pre-production testing. Uses the Firebase debug provider.
   staging,
 
-  /// Released builds. Uses real TPM/Azure attestation.
+  /// Released builds. Uses a signed enclave report and your own verifier.
   production,
 }
 
@@ -42,8 +42,8 @@ enum DemoProviderKind {
   /// Firebase `WindowsDebugProvider` with a registered debug token.
   debugToken,
 
-  /// `WindowsCustomProvider` backed by this plugin's Azure attestation flow.
-  azureAttestation,
+  /// `WindowsCustomProvider` backed by `collectReport` and your verifier.
+  enclaveReport,
 }
 
 /// Fake backend base URL. Replace `your-project` with your own project.
@@ -100,10 +100,16 @@ const String demoEnclavePath = String.fromEnvironment(
   defaultValue: r'C:\path\to\your_signed_enclave.dll',
 );
 
-/// Path of the public attestation gateway under [demoBackendBaseUrl].
-const String demoGatewayPath = String.fromEnvironment(
-  'APP_CHECK_GATEWAY_PATH',
-  defaultValue: '/windows-app-check-gateway',
+/// Path under [demoBackendBaseUrl] where your verifier issues challenges.
+const String demoChallengePath = String.fromEnvironment(
+  'APP_CHECK_CHALLENGE_PATH',
+  defaultValue: '/your-windows-verifier/challenge',
+);
+
+/// Path under [demoBackendBaseUrl] where your verifier checks reports.
+const String demoVerifyPath = String.fromEnvironment(
+  'APP_CHECK_VERIFY_PATH',
+  defaultValue: '/your-windows-verifier/verify',
 );
 
 /// Path of the protected Edge Function the example calls under
@@ -139,23 +145,26 @@ DemoEnvironment get demoEnvironment => switch (_environmentName) {
 
 /// The provider for [environment].
 ///
-/// dev and staging use the debug token; production uses real TPM/Azure
-/// attestation. `--dart-define=APP_CHECK_PROVIDER=debug|attestation`
-/// overrides the choice.
+/// dev and staging use the debug token; production uses enclave reports, which
+/// need your signed enclave image and your own verifier.
+/// `--dart-define=APP_CHECK_PROVIDER=debug|attestation` overrides the choice.
 DemoProviderKind providerFor(DemoEnvironment environment) {
   switch (_providerOverride) {
     case 'debug':
       return DemoProviderKind.debugToken;
     case 'attestation':
-      return DemoProviderKind.azureAttestation;
+      return DemoProviderKind.enclaveReport;
   }
   return environment == DemoEnvironment.production
-      ? DemoProviderKind.azureAttestation
+      ? DemoProviderKind.enclaveReport
       : DemoProviderKind.debugToken;
 }
 
-/// The public attestation gateway endpoint.
-Uri get demoGatewayEndpoint => _join(demoBackendBaseUrl, demoGatewayPath);
+/// The endpoint where your verifier issues challenges.
+Uri get demoChallengeEndpoint => _join(demoBackendBaseUrl, demoChallengePath);
+
+/// The endpoint where your verifier checks reports and issues tokens.
+Uri get demoVerifyEndpoint => _join(demoBackendBaseUrl, demoVerifyPath);
 
 /// The protected Edge Function endpoint.
 Uri get demoProtectedFunctionEndpoint =>
@@ -185,9 +194,14 @@ List<String> placeholderSettings({DemoProviderKind? provider}) {
       demoDebugToken == '00000000-0000-4000-8000-000000000000') {
     missing.add('APP_CHECK_DEBUG_TOKEN');
   }
-  if (kind == DemoProviderKind.azureAttestation &&
-      demoEnclavePath.contains(r'\path\to\')) {
-    missing.add('ENCLAVE_PATH');
+  if (kind == DemoProviderKind.enclaveReport) {
+    if (demoEnclavePath.contains(r'\path\to\')) missing.add('ENCLAVE_PATH');
+    if (demoChallengePath.startsWith('/your-')) {
+      missing.add('APP_CHECK_CHALLENGE_PATH');
+    }
+    if (demoVerifyPath.startsWith('/your-')) {
+      missing.add('APP_CHECK_VERIFY_PATH');
+    }
   }
   return missing;
 }

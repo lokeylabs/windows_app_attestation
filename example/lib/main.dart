@@ -83,19 +83,21 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
         'Provider',
         kind == DemoProviderKind.debugToken
             ? 'debug token (dev/staging)'
-            : 'TPM/Azure attestation (production)',
+            : 'enclave report (production)',
       ),
       ('Monitoring mode', demoMonitoringMode ? 'on' : 'off'),
       ('BACKEND_BASE_URL', demoBackendBaseUrl),
-      ('Gateway', demoGatewayEndpoint.toString()),
       ('Protected function', demoProtectedFunctionEndpoint.toString()),
       ('BACKEND_PUBLISHABLE_KEY', maskForDisplay(demoPublishableKey)),
       ('FIREBASE_APP_ID', demoFirebaseAppId),
       ('FIREBASE_PROJECT_ID', demoFirebaseProjectId),
       if (kind == DemoProviderKind.debugToken)
         ('APP_CHECK_DEBUG_TOKEN', maskForDisplay(demoDebugToken)),
-      if (kind == DemoProviderKind.azureAttestation)
+      if (kind == DemoProviderKind.enclaveReport) ...[
+        ('Challenge endpoint', demoChallengeEndpoint.toString()),
+        ('Verify endpoint', demoVerifyEndpoint.toString()),
         ('ENCLAVE_PATH', demoEnclavePath),
+      ],
     ];
 
     return ColoredBox(

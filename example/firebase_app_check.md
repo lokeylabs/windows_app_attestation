@@ -57,13 +57,19 @@ Remote evidence can establish the enclave and boot claims verified by the relyin
 
 ## Azure-backed gateway
 
-An app with a provisioned public relying gateway and a signed Azure proof
-producer can opt in with `WindowsAzureAppCheckClient`. Pass the public HTTPS
-gateway endpoint and the native collector that receives the server's challenge
-ID, nonce, and expiry. The collector must return the exact compact Azure
-verdict and its enclave-key possession signature. The package relays those
-values through the gateway's challenge and token actions. Its raw-report
-support remains available through `WindowsAppCheckClient`.
+**This path cannot mint a token with the package alone.**
+`WindowsAppAttestation.collectAzureProof` is not implemented and always fails
+with `WindowsAppCheckFailure.notImplemented`. Use `WindowsAppCheckClient` as
+shown above unless you have built your own Azure proof collector.
+
+An app that has its own collector and a provisioned public relying gateway can
+opt in with `WindowsAzureAppCheckClient`. Pass the public HTTPS gateway
+endpoint and the collector, which receives the server's challenge ID, nonce,
+and expiry. The collector must return the exact compact Azure verdict and a
+possession signature from the key that the verdict attests. The package relays
+those values through the gateway's challenge and token actions. An ordinary
+host TPM key does not prove possession of an enclave key, so the gateway must
+check the key binding.
 
 Use the Azure client's `fetchToken` with the same pre-login Windows provider
 registration shown above. The native app sends just the action payload. The
@@ -80,9 +86,9 @@ skips new exchanges until the original collector settles. The client reports a
 typed timeout through the provider callback. Test that Firebase monitor mode
 still permits ordinary native sign-in when that callback fails.
 
-The signed Azure proof producer and provisioned gateway are deployment
-dependencies. The report collector needs the Azure TPM/VBS protocol and
-enclave-key proof binding before it can produce both values. Before activation,
+This package does not include the Azure proof producer or the gateway. A
+producer needs the Azure TPM/VBS protocol and enclave-key proof binding before
+it can return both values. Before activation,
 complete the signed Windows acceptance above using the real gateway, Azure
 provider, and Dev Firebase target. Verify that a refused or unavailable proof
 still follows the application's monitor-only native sign-in behavior.
