@@ -15,7 +15,7 @@ Source, issues, and contributions: [github.com/lokeylabs/windows_app_attestation
 | `collectReport` with `WindowsAppCheckClient` | Implemented. **You supply** a signed enclave image and a verifier that checks its reports and issues tokens. |
 | `collectAzureProof` | Not implemented. Fails at once, without network or native calls. |
 | `WindowsAzureAppCheckClient` | The HTTP exchange works, but the package has no collector for it. It is usable only with your own Azure proof collector and gateway. |
-| `isSupported` | Checks that the Windows VBS enclave APIs exist. It does not check for a usable TPM or that your signed enclave loads. |
+| `isSupported` | Checks that Windows has the VBS enclave APIs and reports VBS enclave support. It does not check for a usable TPM, that memory integrity (HVCI) is on, or that your signed enclave loads. |
 
 ## Requirements
 
@@ -163,7 +163,7 @@ Future<Uint8List?> collectWindowsEvidence({
 }
 ```
 
-Send the report to the same verifier that issued the challenge. `isSupported()` only tells you that the Windows enclave APIs are available. It does not check for a TPM or load your enclave, so handle errors from `collectReport` even when it returns true.
+Send the report to the same verifier that issued the challenge. `isSupported()` only tells you that the Windows enclave APIs are available. It does not check for a TPM or memory integrity (HVCI), or load your enclave, so handle errors from `collectReport` even when it returns true.
 
 ### Attestation exchange
 
